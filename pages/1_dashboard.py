@@ -58,12 +58,16 @@ with columna_medidor:
         "Última evaluación" if ultima_evaluacion else "Riesgo base"
     )
     st.plotly_chart(
-        grafico_probabilidad_accidente(escenario_mostrado["accidente"])
+        grafico_probabilidad_accidente(escenario_mostrado["accidente"]),
+        key="dashboard_medidor",
     )
 
 with columna_distribucion:
     st.subheader("Distribución de probabilidad")
-    st.plotly_chart(grafico_distribucion(escenario_mostrado))
+    st.plotly_chart(
+        grafico_distribucion(escenario_mostrado),
+        key="dashboard_distribucion",
+    )
 
 if ultima_evaluacion is not None:
     detalle = " · ".join(
@@ -74,7 +78,10 @@ if ultima_evaluacion is not None:
 
 if len(historial) >= 2:
     st.subheader("Evolución de las evaluaciones")
-    st.plotly_chart(grafico_evolucion(historial))
+    st.plotly_chart(
+        grafico_evolucion(historial),
+        key="dashboard_evolucion",
+    )
 
 st.subheader("Evaluaciones recientes")
 

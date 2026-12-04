@@ -32,6 +32,59 @@ def grafico_probabilidad_accidente(probabilidad: float) -> go.Figure:
     return figura
 
 
+def grafico_comparacion(resultado: dict) -> go.Figure:
+    """Devuelve barras agrupadas para comparar dos escenarios.
+
+    Parameters
+    ----------
+    resultado : dict
+        Salida de ``comparar_escenarios``, con las claves ``escenario_a``
+        y ``escenario_b``.
+    """
+    escenarios = ["Escenario A", "Escenario B"]
+    escenario_a = resultado["escenario_a"]
+    escenario_b = resultado["escenario_b"]
+
+    accidente = [
+        escenario_a["accidente"] * 100,
+        escenario_b["accidente"] * 100,
+    ]
+    no_accidente = [
+        escenario_a["no_accidente"] * 100,
+        escenario_b["no_accidente"] * 100,
+    ]
+
+    figura = go.Figure(
+        data=[
+            go.Bar(
+                name="Accidente",
+                x=escenarios,
+                y=accidente,
+                marker_color="#dc2626",
+                text=[f"{valor:.1f}%" for valor in accidente],
+                textposition="auto",
+            ),
+            go.Bar(
+                name="No accidente",
+                x=escenarios,
+                y=no_accidente,
+                marker_color="#16a34a",
+                text=[f"{valor:.1f}%" for valor in no_accidente],
+                textposition="auto",
+            ),
+        ]
+    )
+    figura.update_layout(
+        barmode="group",
+        height=340,
+        margin={"l": 20, "r": 20, "t": 20, "b": 20},
+        yaxis_title="Probabilidad (%)",
+        yaxis_range=[0, 100],
+        legend_title_text="",
+    )
+    return figura
+
+
 def grafico_evolucion(historial: list[dict]) -> go.Figure:
     """Devuelve la evolución de la probabilidad de accidente por evaluación.
 

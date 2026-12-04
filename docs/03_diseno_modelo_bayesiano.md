@@ -4,9 +4,9 @@
 
 **Documento:** `docs/03_diseno_modelo_bayesiano.md`
 
-**Estado:** borrador de diseño — **no aprobado** para implementación.
+**Estado:** diseño implementado como motor ilustrativo de 13 nodos. Las probabilidades siguen siendo supuestos no oficiales.
 
-**Versión:** 0.2
+**Versión:** 1.0
 
 > **Nota de trazabilidad.** El documento académico de referencia «EJEMPLO PROYECTO RBAY» fue incorporado al repositorio en formato PDF y analizado. Su estructura y sus tablas se contrastan en la sección 12. Sus probabilidades **no se copian ni se adoptan**: se detectaron errores de dirección causal, filas de CPT no normalizadas y valores sin fuente. El modelo de este documento se mantiene basado en `AGENTS.md` y en la lista de 13 nodos aprobada por el equipo.
 
@@ -480,7 +480,7 @@ Los valores de nuestras CPT se obtendrán con la estrategia de la sección 8 y s
 | **D4** | Necesidad de los 3 nodos intermedios | Mantener estructura jerárquica A | Cambia el DAG y el tamaño de CPT |
 | **D5** | Naturaleza de los nodos intermedios | Latentes probabilísticos | CPT deterministas vs. probabilísticas |
 | **D6** | Cardinalidad de la versión 1 | Binaria (90 filas, 45 parámetros) | Adopción de multinivel (277 filas) |
-| **D7** | Método de asignación de probabilidades | Datos > expertos > Noisy-OR | Valores de CPT y su trazabilidad |
+| **D7** | Método de asignación de probabilidades | Noisy-OR ilustrativo implementado; pendiente sustituir por datos o elicitación experta | Valores de CPT y su trazabilidad |
 | **D8** | Definición operacional de `Accidente` | Cualquier siniestro de tránsito | Cambia la tasa base y el alcance |
 | **D9** | Alcance geográfico y temporal | Bolivia, periodo por definir | Fuentes y generalización |
 | **D10** | Documento de referencia | Analizado; se adoptan conceptos y se descartan sus CPT (sección 12) | Solo ajustes si se aprueba otra interpretación |
@@ -503,6 +503,65 @@ Los valores de nuestras CPT se obtendrán con la estrategia de la sección 8 y s
 
 ## 15. Próximo paso recomendado
 
-1. Aprobar o ajustar las decisiones **D1–D11** (D10 ya está cubierta por la sección 12).
-2. Definir el método de elicitación (D7) y ejecutar la primera ronda de supuestos de CPT.
-3. Con las decisiones cerradas, redactar la versión 1.0 de este documento y recién entonces implementar `src/bayesian/model.py`, `src/bayesian/cpt.py` y sus pruebas.
+La versión 1.0 ilustrativa ya implementó la estructura, las CPT y las pruebas
+del motor completo con supuestos hipotéticos. Los pasos pendientes son:
+
+1. Reemplazar los supuestos por datos oficiales o elicitación experta.
+2. Documentar fuente, fecha y responsable de cada valor definitivo.
+3. Adaptar servicios e interfaz al modelo completo.
+4. Añadir análisis de sensibilidad y validación de calibración.
+
+---
+
+## 16. Implementación del motor completo (v1.0 ilustrativa)
+
+El motor de 13 nodos fue implementado en `src/bayesian/` conservando el
+prototipo de tres variables como referencia funcional.
+
+### 16.1. Decisiones aplicadas
+
+| Decisión | Aplicación |
+|---|---|
+| D1/D6 | Esquema binario para las 13 variables. |
+| D2 | Identificadores sin tildes y con estilo estable (`Distraccion`, `Riesgo_humano`, etc.). Las etiquetas de presentación se centralizan aparte. |
+| D3/D4 | Se mantienen las 12 aristas y los tres riesgos latentes de la estructura A. |
+| D5 | Los nodos intermedios son latentes probabilísticos, no índices deterministas. |
+| D7 | Se usa Noisy-OR con parámetros hipotéticos para generar CPT completas. Los valores no son oficiales. |
+| D8–D11 | Sin cambios: accidente como cualquier siniestro, alcance Bolivia, documento de referencia descartado como fuente de probabilidades, severidad/exposición fuera de alcance. |
+
+### 16.2. Módulos
+
+- `src/bayesian/variables.py`: 13 nodos, estados, DAG, grupos y etiquetas.
+- `src/bayesian/assumptions.py`: priors, pesos Noisy-OR, leaks y procedencia.
+- `src/bayesian/cpt.py`: CPT del prototipo y CPT completas del modelo.
+- `src/bayesian/model.py`: `construir_red_prototipo()` y `construir_red_completa()`.
+- `src/bayesian/inference.py`: validación por modelo, Q1–Q4 y evidencia parcial.
+
+### 16.3. Probabilidades
+
+La tabla completa de priors, pesos, leaks, criterios de asignación y
+resultados de referencia está en
+`docs/07_probabilidades_modelo_completo.md`.
+
+**Todas las probabilidades son supuestos ilustrativos.** No se copiaron
+valores del documento RBAY ni se inventaron estadísticas oficiales de
+Bolivia.
+
+### 16.4. Verificación
+
+- 13 nodos y 12 aristas.
+- Grafo acíclico y `check_model()` verdadero.
+- 90 filas de CPT y 45 parámetros libres.
+- Columnas normalizadas.
+- Inferencia con evidencia total y parcial.
+- 77 pruebas del prototipo conservadas.
+- Nuevas pruebas en `tests/test_bayesian_full_model.py` y
+  `tests/test_inference_queries.py`.
+
+### 16.5. Pendientes
+
+1. Reemplazar los supuestos por datos oficiales o elicitación experta.
+2. Adaptar servicios e interfaz al modelo completo.
+3. Versionar el historial para distinguir evaluaciones del prototipo y del
+   modelo completo.
+4. Añadir análisis de sensibilidad y validación de calibración.

@@ -10,6 +10,7 @@ from components.charts import (
 )
 from components.forms import formulario_evidencia
 from components.layout import mostrar_encabezado, nota_datos_hipoteticos
+from src.database import ErrorPersistencia, guardar_evaluacion
 from src.services import evaluar_riesgo
 
 _MAX_HISTORIAL = 50
@@ -30,8 +31,25 @@ def _registrar_evaluacion(evidencia: dict[str, str], resultado: dict) -> None:
         del historial[0]
 
 
+def _persistir_evaluacion(
+    evidencia: dict[str, str],
+    resultado: dict,
+) -> None:
+    """Guarda la evaluación en SQLite sin interrumpir la interfaz."""
+    try:
+        guardar_evaluacion(evidencia, resultado)
+    except ErrorPersistencia as error:
+        st.warning(
+            "La evaluación se calculó correctamente, pero no se pudo "
+            f"guardar en el historial: {error}"
+        )
+
+
 def _mostrar_resultado(evidencia: dict[str, str], resultado: dict) -> None:
-    st.plotly_chart(grafico_probabilidad_accidente(resultado["accidente"]))
+    st.plotly_chart(
+        grafico_probabilidad_accidente(resultado["accidente"]),
+        key="evaluacion_medidor",
+    )
 
     columna_accidente, columna_no_accidente = st.columns(2)
     columna_accidente.metric("Accidente", f"{resultado['accidente']:.1%}")
@@ -43,7 +61,10 @@ def _mostrar_resultado(evidencia: dict[str, str], resultado: dict) -> None:
     st.caption(f"Evidencia aplicada: {detalle}")
 
     with st.expander("Ver distribución completa"):
-        st.plotly_chart(grafico_distribucion(resultado))
+        st.plotly_chart(
+            grafico_distribucion(resultado),
+            key="evaluacion_distribucion",
+        )
 
 
 mostrar_encabezado(
@@ -71,6 +92,7 @@ with columna_resultado:
                 "resultado": resultado_actual,
             }
             _registrar_evaluacion(evidencia_actual, resultado_actual)
+            _persistir_evaluacion(evidencia_actual, resultado_actual)
             _mostrar_resultado(evidencia_actual, resultado_actual)
     else:
         ultima_evaluacion = st.session_state.get("ultima_evaluacion")
