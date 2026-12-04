@@ -18,6 +18,11 @@ from typing import Iterator
 _RAIZ_PROYECTO = Path(__file__).resolve().parents[2]
 _RUTA_POR_DEFECTO = _RAIZ_PROYECTO / "data" / "historial.db"
 _VARIABLE_ENTORNO = "HISTORIAL_DB"
+_VERSION_POR_DEFECTO = "prototipo"
+_COLUMNAS_NUEVAS = {
+    "modelo_version": "TEXT NOT NULL DEFAULT 'prototipo'",
+    "riesgos": "TEXT",
+}
 
 
 class ErrorPersistencia(RuntimeError):
@@ -38,6 +43,20 @@ def _resolver_ruta(ruta_db: str | Path | None) -> Path:
     return Path(ruta_db) if ruta_db is not None else ruta_historial()
 
 
+def _migrar_tabla(conexion: sqlite3.Connection) -> None:
+    """Añade columnas nuevas sin alterar los registros existentes."""
+    existentes = {
+        fila[1]
+        for fila in conexion.execute("PRAGMA table_info(evaluaciones)")
+    }
+    for columna, definicion in _COLUMNAS_NUEVAS.items():
+        if columna not in existentes:
+            conexion.execute(
+                f"ALTER TABLE evaluaciones "
+                f"ADD COLUMN {columna} {definicion}"
+            )
+
+
 def _crear_tabla(conexion: sqlite3.Connection) -> None:
     conexion.execute(
         """
@@ -46,10 +65,13 @@ def _crear_tabla(conexion: sqlite3.Connection) -> None:
             fecha TEXT NOT NULL,
             evidencia TEXT NOT NULL,
             probabilidad_accidente REAL NOT NULL,
-            probabilidad_no_accidente REAL NOT NULL
+            probabilidad_no_accidente REAL NOT NULL,
+            modelo_version TEXT NOT NULL DEFAULT 'prototipo',
+            riesgos TEXT
         )
         """
     )
+    _migrar_tabla(conexion)
     conexion.execute(
         """
         CREATE INDEX IF NOT EXISTS idx_evaluaciones_fecha
@@ -93,6 +115,15 @@ def _fila_a_registro(fila: sqlite3.Row) -> dict:
             "El historial contiene una evidencia con formato inválido."
         ) from error
 
+    riesgos = None
+    if fila["riesgos"]:
+        try:
+            riesgos = json.loads(fila["riesgos"])
+        except (TypeError, json.JSONDecodeError) as error:
+            raise ErrorPersistencia(
+                "El historial contiene riesgos con formato inválido."
+            ) from error
+
     return {
         "id": int(fila["id"]),
         "fecha": fila["fecha"],
@@ -101,6 +132,8 @@ def _fila_a_registro(fila: sqlite3.Row) -> dict:
         "probabilidad_no_accidente": float(
             fila["probabilidad_no_accidente"]
         ),
+        "modelo_version": fila["modelo_version"],
+        "riesgos": riesgos,
     }
 
 
@@ -109,6 +142,8 @@ def guardar_evaluacion(
     resultado: dict,
     ruta_db: str | Path | None = None,
     fecha: str | None = None,
+    modelo_version: str = _VERSION_POR_DEFECTO,
+    riesgos: dict | None = None,
 ) -> int:
     """Guarda una evaluación y devuelve su identificador."""
     if not evidencia:
@@ -130,6 +165,11 @@ def guardar_evaluacion(
         ensure_ascii=False,
         sort_keys=True,
     )
+    riesgos_json = (
+        json.dumps(riesgos, ensure_ascii=False, sort_keys=True)
+        if riesgos is not None
+        else None
+    )
 
     with _conexion(ruta_db) as conexion:
         cursor = conexion.execute(
@@ -138,15 +178,19 @@ def guardar_evaluacion(
                 fecha,
                 evidencia,
                 probabilidad_accidente,
-                probabilidad_no_accidente
+                probabilidad_no_accidente,
+                modelo_version,
+                riesgos
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
             (
                 marca,
                 evidencia_json,
                 float(resultado["accidente"]),
                 float(resultado["no_accidente"]),
+                modelo_version,
+                riesgos_json,
             ),
         )
         identificador = int(cursor.lastrowid)
@@ -170,7 +214,9 @@ def listar_evaluaciones(
                 fecha,
                 evidencia,
                 probabilidad_accidente,
-                probabilidad_no_accidente
+                probabilidad_no_accidente,
+                modelo_version,
+                riesgos
             FROM evaluaciones
             ORDER BY fecha DESC, id DESC
             LIMIT ?

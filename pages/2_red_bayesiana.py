@@ -3,30 +3,135 @@
 import streamlit as st
 
 from components.layout import mostrar_encabezado, nota_datos_hipoteticos
-from components.network_view import grafico_red_bayesiana
-from src.services import obtener_estructura_red
+from components.network_view import ETIQUETAS_TIPO, grafico_red_bayesiana
+from src.bayesian import (
+    ACCIDENTE,
+    DEPENDENCIAS_COMPLETO,
+    ETIQUETAS_VARIABLES,
+    GRUPOS_VARIABLES,
+    NODOS_COMPLETO,
+    RIESGO_AMBIENTAL,
+    RIESGO_HUMANO,
+    RIESGO_MECANICO,
+)
+from src.services import obtener_estructura_red_completa
+
+_ORDEN_NODOS = {
+    nodo: indice for indice, nodo in enumerate(NODOS_COMPLETO)
+}
+
+
+def _etiqueta(variable: str) -> str:
+    """Devuelve la etiqueta legible de una variable."""
+    return ETIQUETAS_VARIABLES.get(variable, variable)
+
+
+def _etiquetas_grupo(grupo: str) -> str:
+    """Devuelve las etiquetas de un grupo separadas por comas."""
+    return ", ".join(
+        _etiqueta(variable) for variable in GRUPOS_VARIABLES[grupo]
+    )
+
+
+def _filas_nodos(nodos: list[dict]) -> list[dict]:
+    """Prepara la tabla de estados, clasificación y padres."""
+    return [
+        {
+            "Variable": _etiqueta(nodo["id"]),
+            "Identificador": nodo["id"],
+            "Clasificación": ETIQUETAS_TIPO.get(
+                nodo["tipo"],
+                nodo["tipo"],
+            ),
+            "Estados": ", ".join(nodo["estados"]),
+            "Padres": (
+                ", ".join(_etiqueta(padre) for padre in nodo["padres"])
+                if nodo["padres"]
+                else "Ninguno"
+            ),
+        }
+        for nodo in nodos
+    ]
+
 
 mostrar_encabezado(
     "Red bayesiana",
-    "Estructura del grafo dirigido y tablas de probabilidad del prototipo.",
+    "Estructura del grafo dirigido del modelo completo de 13 nodos.",
 )
 
-estructura = obtener_estructura_red()
-nodos = estructura["nodos"]
+estructura = obtener_estructura_red_completa()
+nodos = sorted(
+    estructura["nodos"],
+    key=lambda nodo: _ORDEN_NODOS.get(
+        nodo["id"],
+        len(_ORDEN_NODOS),
+    ),
+)
 aristas = estructura["aristas"]
 
-columna_nodos, columna_aristas, columna_raices = st.columns(3)
+columna_nodos, columna_aristas, columna_entrada, columna_intermedio, (
+    columna_resultado
+) = st.columns(5)
+
 columna_nodos.metric("Nodos", len(nodos))
 columna_aristas.metric("Aristas", len(aristas))
-columna_raices.metric(
-    "Variables raíz",
+columna_entrada.metric(
+    "Entrada",
     sum(1 for nodo in nodos if nodo["tipo"] == "Raíz"),
+)
+columna_intermedio.metric(
+    "Intermedios",
+    sum(1 for nodo in nodos if nodo["tipo"] == "Intermedio"),
+)
+columna_resultado.metric(
+    "Resultado",
+    sum(1 for nodo in nodos if nodo["tipo"] == "Final"),
 )
 
 st.subheader("Grafo dirigido")
 st.plotly_chart(
     grafico_red_bayesiana(estructura),
     key="red_grafo",
+)
+st.caption(
+    "Leyenda: azul = entrada, naranja = intermedio, rojo = resultado. "
+    "Las flechas indican dependencia condicional."
+)
+
+st.subheader("Dependencias del modelo")
+st.markdown(
+    f"- **Factores humanos** ({_etiquetas_grupo('humano')}) → "
+    f"**{_etiqueta(RIESGO_HUMANO)}** → **{_etiqueta(ACCIDENTE)}**.\n"
+    f"- **Factores ambientales y viales** "
+    f"({_etiquetas_grupo('ambiental')}) → "
+    f"**{_etiqueta(RIESGO_AMBIENTAL)}** → **{_etiqueta(ACCIDENTE)}**.\n"
+    f"- **Factores mecánicos** ({_etiquetas_grupo('mecanico')}) → "
+    f"**{_etiqueta(RIESGO_MECANICO)}** → **{_etiqueta(ACCIDENTE)}**."
+)
+st.caption(
+    "Cada riesgo intermedio resume su grupo de factores. Los tres riesgos "
+    "intermedios son los padres directos del nodo resultado."
+)
+
+aristas_modelo = {
+    (arista["origen"], arista["destino"]) for arista in aristas
+}
+if aristas_modelo == set(DEPENDENCIAS_COMPLETO):
+    st.success(
+        "Las 12 conexiones coinciden con las dependencias aprobadas en "
+        "`src/bayesian/variables.py`."
+    )
+else:
+    st.warning(
+        "Las conexiones del modelo no coinciden con las dependencias "
+        "aprobadas en `src/bayesian/variables.py`."
+    )
+
+st.subheader("Estados y padres por variable")
+st.dataframe(
+    _filas_nodos(nodos),
+    hide_index=True,
+    width="stretch",
 )
 
 st.subheader("Tablas de probabilidad condicional")
@@ -40,10 +145,15 @@ variable_seleccionada = st.selectbox(
     options=variables,
     index=indice_inicial,
     key="red_variable",
+    format_func=_etiqueta,
 )
 
 cpd = estructura["cpds"][variable_seleccionada]
-padres = ", ".join(cpd["padres"]) if cpd["padres"] else "Ninguno (raíz)"
+padres = (
+    ", ".join(_etiqueta(padre) for padre in cpd["padres"])
+    if cpd["padres"]
+    else "Ninguno (raíz)"
+)
 st.caption(f"Padres: {padres}")
 
 filas_cpd = cpd["filas"]
@@ -63,17 +173,5 @@ st.dataframe(
     width="stretch",
     column_config=configuracion_columnas,
 )
-
-with st.expander("Detalles de los nodos"):
-    filas_nodos = [
-        {
-            "Variable": nodo["id"],
-            "Tipo": nodo["tipo"],
-            "Estados": ", ".join(nodo["estados"]),
-            "Padres": ", ".join(nodo["padres"]) if nodo["padres"] else "—",
-        }
-        for nodo in nodos
-    ]
-    st.dataframe(filas_nodos, hide_index=True, width="stretch")
 
 nota_datos_hipoteticos()

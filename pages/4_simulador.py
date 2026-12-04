@@ -6,16 +6,48 @@ from components.charts import (
     grafico_comparacion,
     grafico_probabilidad_accidente,
 )
-from components.forms import formulario_comparacion
+from components.forms import NO_ESPECIFICADO, formulario_comparacion_completo
 from components.layout import mostrar_encabezado, nota_datos_hipoteticos
-from src.bayesian import ESTADO_CARRETERA, LLUVIA
-from src.services import comparar_escenarios
+from src.bayesian import ETIQUETAS_VARIABLES, NODOS_RAIZ
+from src.services import comparar_escenarios_completo
 
 _ETIQUETA_MAS_RIESGOSO = {
     "A": "Escenario A",
     "B": "Escenario B",
     "empate": "Empate",
 }
+
+
+def _estado_legible(estado: str | None) -> str:
+    """Muestra como no especificado un estado ausente."""
+    return estado if estado is not None else NO_ESPECIFICADO
+
+
+def _filas_evidencia(
+    evidencia_a: dict[str, str],
+    evidencia_b: dict[str, str],
+) -> list[dict]:
+    """Devuelve las nueve variables con el estado de cada escenario."""
+    return [
+        {
+            "Variable": ETIQUETAS_VARIABLES[variable],
+            "Escenario A": _estado_legible(evidencia_a.get(variable)),
+            "Escenario B": _estado_legible(evidencia_b.get(variable)),
+        }
+        for variable in NODOS_RAIZ
+    ]
+
+
+def _filas_modificadas(resultado: dict) -> list[dict]:
+    """Devuelve únicamente las variables que cambiaron entre escenarios."""
+    return [
+        {
+            "Variable": cambio["etiqueta"],
+            "Escenario A": _estado_legible(cambio["escenario_a"]),
+            "Escenario B": _estado_legible(cambio["escenario_b"]),
+        }
+        for cambio in resultado["variables_modificadas"]
+    ]
 
 
 def _mostrar_comparacion(
@@ -30,15 +62,29 @@ def _mostrar_comparacion(
         resultado["escenario_mas_riesgoso"]
     ]
 
-    columna_a, columna_b, columna_diferencia, columna_mas_riesgoso = (
-        st.columns(4)
+    columna_a_acc, columna_a_no, columna_b_acc, columna_b_no = st.columns(4)
+    columna_a_acc.metric(
+        "Accidente A",
+        f"{escenario_a['accidente']:.1%}",
     )
-    columna_a.metric("Escenario A", f"{escenario_a['accidente']:.1%}")
-    columna_b.metric("Escenario B", f"{escenario_b['accidente']:.1%}")
+    columna_a_no.metric(
+        "No accidente A",
+        f"{escenario_a['no_accidente']:.1%}",
+    )
+    columna_b_acc.metric(
+        "Accidente B",
+        f"{escenario_b['accidente']:.1%}",
+    )
+    columna_b_no.metric(
+        "No accidente B",
+        f"{escenario_b['no_accidente']:.1%}",
+    )
+
+    columna_diferencia, columna_mas_riesgoso = st.columns(2)
     columna_diferencia.metric(
-        "Diferencia",
+        "Diferencia absoluta",
         f"{diferencia_pp:.1f} pp",
-        help="Diferencia absoluta en puntos porcentuales.",
+        help="Diferencia absoluta entre P(accidente A) y P(accidente B).",
     )
     columna_mas_riesgoso.metric("Escenario más riesgoso", mas_riesgoso)
 
@@ -61,31 +107,28 @@ def _mostrar_comparacion(
         grafico_comparacion(resultado),
         key="simulador_comparacion",
     )
+    st.caption(
+        "La comparación describe asociaciones probabilísticas del modelo. "
+        "No demuestra causalidad ni constituye una predicción oficial."
+    )
+
+    st.subheader("Variables que cambiaron")
+    filas_modificadas = _filas_modificadas(resultado)
+    if filas_modificadas:
+        st.dataframe(filas_modificadas, hide_index=True, width="stretch")
+    else:
+        st.info("No hay variables con estados distintos entre A y B.")
 
     st.subheader("Detalle de los escenarios")
-    filas = [
-        {
-            "Variable": "Lluvia",
-            "Escenario A": evidencia_a[LLUVIA],
-            "Escenario B": evidencia_b[LLUVIA],
-        },
-        {
-            "Variable": "Estado de carretera",
-            "Escenario A": evidencia_a[ESTADO_CARRETERA],
-            "Escenario B": evidencia_b[ESTADO_CARRETERA],
-        },
-        {
-            "Variable": "P(accidente)",
-            "Escenario A": f"{escenario_a['accidente']:.1%}",
-            "Escenario B": f"{escenario_b['accidente']:.1%}",
-        },
-        {
-            "Variable": "P(no accidente)",
-            "Escenario A": f"{escenario_a['no_accidente']:.1%}",
-            "Escenario B": f"{escenario_b['no_accidente']:.1%}",
-        },
-    ]
-    st.dataframe(filas, hide_index=True, width="stretch")
+    st.dataframe(
+        _filas_evidencia(evidencia_a, evidencia_b),
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        "Las variables sin observación se muestran como "
+        f"**{NO_ESPECIFICADO}** y se omiten de la inferencia."
+    )
 
 
 mostrar_encabezado(
@@ -93,19 +136,24 @@ mostrar_encabezado(
     "Compara la probabilidad de accidente entre dos escenarios.",
 )
 
-resultado_formulario = formulario_comparacion()
+resultado_formulario = formulario_comparacion_completo()
 
 if resultado_formulario is not None:
     evidencia_a_actual, evidencia_b_actual = resultado_formulario
-    resultado_actual = comparar_escenarios(
-        evidencia_a_actual,
-        evidencia_b_actual,
-    )
-    st.session_state["ultima_comparacion"] = {
-        "evidencia_a": evidencia_a_actual,
-        "evidencia_b": evidencia_b_actual,
-        "resultado": resultado_actual,
-    }
+    try:
+        resultado_actual = comparar_escenarios_completo(
+            evidencia_a_actual,
+            evidencia_b_actual,
+        )
+    except ValueError as error:
+        st.session_state.pop("ultima_comparacion", None)
+        st.error(str(error))
+    else:
+        st.session_state["ultima_comparacion"] = {
+            "evidencia_a": evidencia_a_actual,
+            "evidencia_b": evidencia_b_actual,
+            "resultado": resultado_actual,
+        }
 
 ultima_comparacion = st.session_state.get("ultima_comparacion")
 

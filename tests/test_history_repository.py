@@ -1,7 +1,16 @@
 """Pruebas del repositorio SQLite del historial."""
 
+import json
+import sqlite3
+
 import pytest
 
+from src.bayesian import (
+    RIESGO_AMBIENTAL,
+    RIESGO_HUMANO,
+    RIESGO_MECANICO,
+    VERSION_MODELO_COMPLETO,
+)
 from src.database import (
     ErrorPersistencia,
     contar_evaluaciones,
@@ -14,6 +23,11 @@ from src.database import (
 
 EVIDENCIA = {"Lluvia": "Sí", "Estado_carretera": "Deficiente"}
 RESULTADO = {"accidente": 0.70, "no_accidente": 0.30}
+RIESGOS = {
+    RIESGO_HUMANO: {"Bajo": 0.2, "Alto": 0.8},
+    RIESGO_AMBIENTAL: {"Bajo": 0.4, "Alto": 0.6},
+    RIESGO_MECANICO: {"Bajo": 0.3, "Alto": 0.7},
+}
 
 
 @pytest.fixture
@@ -44,6 +58,109 @@ def test_guardar_y_listar_evaluacion(ruta_db):
     assert registro["evidencia"] == EVIDENCIA
     assert registro["probabilidad_accidente"] == pytest.approx(0.70)
     assert registro["probabilidad_no_accidente"] == pytest.approx(0.30)
+    assert registro["modelo_version"] == "prototipo"
+    assert registro["riesgos"] is None
+
+
+def test_guardar_y_listar_modelo_version_y_riesgos(ruta_db):
+    guardar_evaluacion(
+        EVIDENCIA,
+        RESULTADO,
+        ruta_db=ruta_db,
+        fecha="2026-01-01T10:00:00",
+        modelo_version=VERSION_MODELO_COMPLETO,
+        riesgos=RIESGOS,
+    )
+
+    registro = listar_evaluaciones(ruta_db=ruta_db)[0]
+
+    assert registro["modelo_version"] == VERSION_MODELO_COMPLETO
+    assert registro["riesgos"] == RIESGOS
+
+
+def _crear_base_antigua(ruta_db):
+    conexion = sqlite3.connect(ruta_db)
+    conexion.execute(
+        """
+        CREATE TABLE evaluaciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fecha TEXT NOT NULL,
+            evidencia TEXT NOT NULL,
+            probabilidad_accidente REAL NOT NULL,
+            probabilidad_no_accidente REAL NOT NULL
+        )
+        """
+    )
+    conexion.executemany(
+        """
+        INSERT INTO evaluaciones (
+            fecha,
+            evidencia,
+            probabilidad_accidente,
+            probabilidad_no_accidente
+        )
+        VALUES (?, ?, ?, ?)
+        """,
+        [
+            (
+                "2026-01-01T10:00:00",
+                json.dumps(
+                    {"Lluvia": "No", "Estado_carretera": "Adecuado"}
+                ),
+                0.02,
+                0.98,
+            ),
+            (
+                "2026-01-02T10:00:00",
+                json.dumps(
+                    {"Lluvia": "Sí", "Estado_carretera": "Adecuado"}
+                ),
+                0.12,
+                0.88,
+            ),
+            (
+                "2026-01-03T10:00:00",
+                json.dumps(
+                    {"Lluvia": "No", "Estado_carretera": "Deficiente"}
+                ),
+                0.30,
+                0.70,
+            ),
+        ],
+    )
+    conexion.commit()
+    conexion.close()
+
+
+def test_migra_base_antigua_y_conserva_los_registros(ruta_db):
+    _crear_base_antigua(ruta_db)
+
+    registros = listar_evaluaciones(ruta_db=ruta_db)
+
+    assert len(registros) == 3
+    assert [registro["probabilidad_accidente"] for registro in registros] == [
+        0.30,
+        0.12,
+        0.02,
+    ]
+    assert registros[0]["evidencia"] == {
+        "Lluvia": "No",
+        "Estado_carretera": "Deficiente",
+    }
+    assert all(
+        registro["modelo_version"] == "prototipo"
+        for registro in registros
+    )
+    assert all(registro["riesgos"] is None for registro in registros)
+
+    conexion = sqlite3.connect(ruta_db)
+    columnas = {
+        fila[1]
+        for fila in conexion.execute("PRAGMA table_info(evaluaciones)")
+    }
+    conexion.close()
+
+    assert {"modelo_version", "riesgos"} <= columnas
 
 
 def test_listar_ordena_de_mas_reciente_a_mas_antigua(ruta_db):

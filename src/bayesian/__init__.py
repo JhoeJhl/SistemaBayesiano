@@ -52,6 +52,8 @@ from .variables import (
     RIESGO_HUMANO,
     RIESGO_MECANICO,
     VELOCIDAD_EXCESIVA,
+    VERSION_MODELO_COMPLETO,
+    VERSION_MODELO_PROTOTIPO,
 )
 
 __all__ = [
@@ -94,6 +96,8 @@ __all__ = [
     "RIESGO_HUMANO",
     "RIESGO_MECANICO",
     "VELOCIDAD_EXCESIVA",
+    "VERSION_MODELO_COMPLETO",
+    "VERSION_MODELO_PROTOTIPO",
     "construir_red_completa",
     "construir_red_prototipo",
     "efecto_marginal",

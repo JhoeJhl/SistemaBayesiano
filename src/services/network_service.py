@@ -7,7 +7,7 @@ estructuras simples (diccionarios y listas) listas para la interfaz.
 
 from itertools import product
 
-from src.bayesian import construir_red_prototipo
+from src.bayesian import construir_red_completa, construir_red_prototipo
 
 
 def _tipo_nodo(modelo, nodo: str) -> str:
@@ -96,3 +96,8 @@ def obtener_estructura_red(modelo=None) -> dict:
         "aristas": aristas,
         "cpds": cpds,
     }
+
+
+def obtener_estructura_red_completa() -> dict:
+    """Devuelve nodos, aristas y CPT del modelo completo de 13 nodos."""
+    return obtener_estructura_red(construir_red_completa())

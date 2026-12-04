@@ -2,6 +2,13 @@
 
 import plotly.graph_objects as go
 
+from src.bayesian import (
+    ETIQUETAS_VARIABLES,
+    RIESGO_AMBIENTAL,
+    RIESGO_HUMANO,
+    RIESGO_MECANICO,
+)
+
 
 def grafico_probabilidad_accidente(probabilidad: float) -> go.Figure:
     """Devuelve un medidor con la probabilidad de accidente en porcentaje.
@@ -119,6 +126,51 @@ def grafico_evolucion(historial: list[dict]) -> go.Figure:
         yaxis_title="P(accidente) (%)",
         yaxis_range=[0, 100],
         showlegend=False,
+    )
+    return figura
+
+
+def grafico_riesgos(riesgos: dict) -> go.Figure:
+    """Devuelve barras agrupadas para los tres riesgos intermedios.
+
+    Parameters
+    ----------
+    riesgos : dict
+        Salida de ``evaluar_riesgo_completo`` en la clave ``riesgos``.
+        Cada nodo contiene las probabilidades de ``Bajo`` y ``Alto``.
+    """
+    nodos = (RIESGO_HUMANO, RIESGO_AMBIENTAL, RIESGO_MECANICO)
+    etiquetas = [ETIQUETAS_VARIABLES[nodo] for nodo in nodos]
+    bajo = [riesgos[nodo]["Bajo"] * 100 for nodo in nodos]
+    alto = [riesgos[nodo]["Alto"] * 100 for nodo in nodos]
+
+    figura = go.Figure(
+        data=[
+            go.Bar(
+                name="Bajo",
+                x=etiquetas,
+                y=bajo,
+                marker_color="#16a34a",
+                text=[f"{valor:.1f}%" for valor in bajo],
+                textposition="auto",
+            ),
+            go.Bar(
+                name="Alto",
+                x=etiquetas,
+                y=alto,
+                marker_color="#dc2626",
+                text=[f"{valor:.1f}%" for valor in alto],
+                textposition="auto",
+            ),
+        ]
+    )
+    figura.update_layout(
+        barmode="group",
+        height=340,
+        margin={"l": 20, "r": 20, "t": 20, "b": 20},
+        yaxis_title="Probabilidad (%)",
+        yaxis_range=[0, 100],
+        legend_title_text="",
     )
     return figura
 

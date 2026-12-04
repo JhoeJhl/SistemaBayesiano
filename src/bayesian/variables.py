@@ -53,6 +53,10 @@ DEPENDENCIAS_PROTOTIPO = (
 # Alias conservado para no romper imports existentes del prototipo.
 ESTADOS = ESTADOS_PROTOTIPO
 
+# Versiones del modelo para identificar los registros persistidos.
+VERSION_MODELO_PROTOTIPO = "prototipo"
+VERSION_MODELO_COMPLETO = "completo-1.0"
+
 # ---------------------------------------------------------------------------
 # Modelo completo de 13 nodos
 # ---------------------------------------------------------------------------

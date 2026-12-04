@@ -3,11 +3,28 @@
 import networkx as nx
 import plotly.graph_objects as go
 
+from src.bayesian import ETIQUETAS_VARIABLES, NODOS_COMPLETO
+
+ETIQUETAS_TIPO = {
+    "Raíz": "Entrada",
+    "Intermedio": "Intermedio",
+    "Final": "Resultado",
+}
+
 _COLORES = {
     "Raíz": "#2563eb",
     "Intermedio": "#d97706",
     "Final": "#dc2626",
 }
+
+_ORDEN_NODOS = {
+    nodo: indice for indice, nodo in enumerate(NODOS_COMPLETO)
+}
+
+
+def _etiqueta(variable: str) -> str:
+    """Devuelve la etiqueta legible de una variable."""
+    return ETIQUETAS_VARIABLES.get(variable, variable)
 
 
 def construir_grafo(estructura: dict) -> nx.DiGraph:
@@ -24,18 +41,25 @@ def _posiciones(grafo: nx.DiGraph) -> dict:
     """Asigna posiciones por generación topológica (izquierda a derecha)."""
     posiciones = {}
     for nivel, generacion in enumerate(nx.topological_generations(grafo)):
-        cantidad = len(generacion)
-        for indice, nodo in enumerate(generacion):
+        nodos_ordenados = sorted(
+            generacion,
+            key=lambda nodo: _ORDEN_NODOS.get(nodo, len(_ORDEN_NODOS)),
+        )
+        cantidad = len(nodos_ordenados)
+        for indice, nodo in enumerate(nodos_ordenados):
             posiciones[nodo] = (nivel, (cantidad - 1) / 2 - indice)
     return posiciones
 
 
 def _texto_hover(nodo: str, datos: dict) -> str:
-    padres = ", ".join(datos["padres"]) if datos["padres"] else "—"
+    padres = ", ".join(_etiqueta(padre) for padre in datos["padres"])
+    padres = padres if padres else "—"
     estados = ", ".join(datos["estados"])
+    tipo = ETIQUETAS_TIPO.get(datos["tipo"], datos["tipo"])
     return (
-        f"<b>{nodo}</b><br>"
-        f"Tipo: {datos['tipo']}<br>"
+        f"<b>{_etiqueta(nodo)}</b><br>"
+        f"Identificador: {nodo}<br>"
+        f"Clasificación: {tipo}<br>"
         f"Estados: {estados}<br>"
         f"Padres: {padres}"
     )
@@ -108,21 +132,21 @@ def grafico_red_bayesiana(estructura: dict) -> go.Figure:
                     "color": color,
                     "line": {"color": "white", "width": 2},
                 },
-                text=nodos_tipo,
+                text=[_etiqueta(nodo) for nodo in nodos_tipo],
                 textposition="bottom center",
-                textfont={"size": 12, "color": "#0f172a"},
+                textfont={"size": 11, "color": "#0f172a"},
                 hovertext=[
                     _texto_hover(nodo, grafo.nodes[nodo])
                     for nodo in nodos_tipo
                 ],
                 hoverinfo="text",
-                name=tipo,
+                name=ETIQUETAS_TIPO[tipo],
             )
         )
 
     figura.update_layout(
-        height=440,
-        margin={"l": 20, "r": 20, "t": 30, "b": 20},
+        height=720,
+        margin={"l": 20, "r": 20, "t": 40, "b": 20},
         showlegend=True,
         legend={
             "orientation": "h",

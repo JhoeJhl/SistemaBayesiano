@@ -4,14 +4,28 @@ import pytest
 
 from src.bayesian import (
     ACCIDENTE,
+    ALCOHOL,
+    DEPENDENCIAS_COMPLETO,
+    DISTRACCION,
     ESTADO_CARRETERA,
     ESTADOS_ACCIDENTE,
     ESTADOS_ESTADO_CARRETERA,
     ESTADOS_LLUVIA,
+    FATIGA,
+    FRENOS,
     LLUVIA,
+    NEUMATICOS,
+    NODOS_COMPLETO,
+    RIESGO_AMBIENTAL,
+    RIESGO_HUMANO,
+    RIESGO_MECANICO,
+    VELOCIDAD_EXCESIVA,
     construir_red_prototipo,
 )
-from src.services.network_service import obtener_estructura_red
+from src.services.network_service import (
+    obtener_estructura_red,
+    obtener_estructura_red_completa,
+)
 
 
 @pytest.fixture
@@ -112,3 +126,88 @@ def test_acepta_modelo_inyectado():
     estructura = obtener_estructura_red(modelo=modelo)
 
     assert len(estructura["nodos"]) == 3
+
+
+@pytest.fixture
+def estructura_completa():
+    return obtener_estructura_red_completa()
+
+
+def test_estructura_completa_tiene_trece_nodos(estructura_completa):
+    ids = {nodo["id"] for nodo in estructura_completa["nodos"]}
+    assert ids == set(NODOS_COMPLETO)
+
+
+def test_estructura_completa_tiene_doce_aristas(estructura_completa):
+    aristas = {
+        (arista["origen"], arista["destino"])
+        for arista in estructura_completa["aristas"]
+    }
+    assert aristas == set(DEPENDENCIAS_COMPLETO)
+    assert len(aristas) == 12
+
+
+def test_clasificacion_completa(estructura_completa):
+    tipos = {
+        nodo["id"]: nodo["tipo"]
+        for nodo in estructura_completa["nodos"]
+    }
+    assert sum(tipo == "Raíz" for tipo in tipos.values()) == 9
+    assert sum(tipo == "Intermedio" for tipo in tipos.values()) == 3
+    assert sum(tipo == "Final" for tipo in tipos.values()) == 1
+    assert tipos[ACCIDENTE] == "Final"
+    assert tipos[RIESGO_HUMANO] == "Intermedio"
+
+
+def test_padres_completos(estructura_completa):
+    nodos = {
+        nodo["id"]: nodo
+        for nodo in estructura_completa["nodos"]
+    }
+    assert set(nodos[ACCIDENTE]["padres"]) == {
+        RIESGO_HUMANO,
+        RIESGO_AMBIENTAL,
+        RIESGO_MECANICO,
+    }
+    assert set(nodos[RIESGO_HUMANO]["padres"]) == {
+        ALCOHOL,
+        FATIGA,
+        DISTRACCION,
+        VELOCIDAD_EXCESIVA,
+    }
+    assert set(nodos[RIESGO_MECANICO]["padres"]) == {
+        FRENOS,
+        NEUMATICOS,
+    }
+
+
+def test_estados_completos(estructura_completa):
+    nodos = {
+        nodo["id"]: nodo
+        for nodo in estructura_completa["nodos"]
+    }
+    assert nodos[ALCOHOL]["estados"] == ["No", "Sí"]
+    assert nodos[ESTADO_CARRETERA]["estados"] == [
+        "Adecuado",
+        "Deficiente",
+    ]
+    assert nodos[RIESGO_HUMANO]["estados"] == ["Bajo", "Alto"]
+    assert nodos[ACCIDENTE]["estados"] == ["No", "Sí"]
+
+
+def test_cpd_accidente_completa_tiene_ocho_filas(estructura_completa):
+    cpd = estructura_completa["cpds"][ACCIDENTE]
+
+    assert set(cpd["padres"]) == {
+        RIESGO_HUMANO,
+        RIESGO_AMBIENTAL,
+        RIESGO_MECANICO,
+    }
+    assert len(cpd["filas"]) == 8
+
+
+def test_cpd_riesgo_humano_tiene_dieciseis_filas(estructura_completa):
+    cpd = estructura_completa["cpds"][RIESGO_HUMANO]
+
+    assert len(cpd["padres"]) == 4
+    assert len(cpd["filas"]) == 16
